@@ -8,6 +8,7 @@ These SQL files contain the database schema for the Learning Management System.
 2. Navigate to SQL Editor
 3. Run the migration files in order:
    - `001_initial_schema.sql` - Creates all tables and RLS policies
+   - `002_fix_user_profiles_insert.sql` - Fixes infinite recursion issue for user signup (run this if you're getting recursion errors)
 
 ## Tables Created
 

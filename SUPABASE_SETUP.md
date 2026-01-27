@@ -78,43 +78,89 @@ The service_role key is not needed for this setup.
 
 ### Set Up Storage Policies (Optional but Recommended)
 
-1. Go to **Storage** → **Policies**
-2. Click on the `materials` bucket
-3. Create policies for better security:
+**Important**: If you're having errors creating policies through the UI, use the SQL method below instead.
 
-**Policy 1: Allow authenticated users to read files**
-- Policy name: "Allow authenticated read"
-- Allowed operation: SELECT
-- Policy definition:
-```sql
-(role() = 'authenticated')
-```
+#### Method 1: Using SQL Editor (Recommended)
 
-**Policy 2: Allow admins to upload files**
-- Policy name: "Allow admin upload"
-- Allowed operation: INSERT
-- Policy definition:
+1. Go to **SQL Editor** in your Supabase dashboard
+2. Click "New query"
+3. Copy and paste this SQL:
+
 ```sql
-(
+-- Policy 1: Allow authenticated users to read files
+CREATE POLICY "Allow authenticated read"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (bucket_id = 'materials');
+
+-- Policy 2: Allow admins to upload files
+CREATE POLICY "Allow admin upload"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (
+  bucket_id = 'materials' AND
   EXISTS (
     SELECT 1 FROM user_profiles
     WHERE id = auth.uid() AND role = 'admin'
   )
+);
+
+-- Policy 3: Allow admins to delete files
+CREATE POLICY "Allow admin delete"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (
+  bucket_id = 'materials' AND
+  EXISTS (
+    SELECT 1 FROM user_profiles
+    WHERE id = auth.uid() AND role = 'admin'
+  )
+);
+```
+
+4. Click "Run" to execute
+
+#### Method 2: Using Storage UI
+
+1. Go to **Storage** → **Policies**
+2. Click on the `materials` bucket
+3. Click "New Policy"
+4. For each policy, use these settings:
+
+**Policy 1: Allow authenticated users to read files**
+- Policy name: `Allow authenticated read`
+- Allowed operation: `SELECT`
+- Policy definition (paste exactly):
+```sql
+bucket_id = 'materials' AND auth.role() = 'authenticated'
+```
+
+**Policy 2: Allow admins to upload files**
+- Policy name: `Allow admin upload`
+- Allowed operation: `INSERT`
+- Policy definition (paste exactly):
+```sql
+bucket_id = 'materials' AND EXISTS (
+  SELECT 1 FROM user_profiles
+  WHERE id = auth.uid() AND role = 'admin'
 )
 ```
 
 **Policy 3: Allow admins to delete files**
-- Policy name: "Allow admin delete"
-- Allowed operation: DELETE
-- Policy definition:
+- Policy name: `Allow admin delete`
+- Allowed operation: `DELETE`
+- Policy definition (paste exactly):
 ```sql
-(
-  EXISTS (
-    SELECT 1 FROM user_profiles
-    WHERE id = auth.uid() AND role = 'admin'
-  )
+bucket_id = 'materials' AND EXISTS (
+  SELECT 1 FROM user_profiles
+  WHERE id = auth.uid() AND role = 'admin'
 )
 ```
+
+**Note**: If you get errors, make sure:
+- The `materials` bucket exists
+- The `user_profiles` table exists (run the migration first)
+- You're using the exact syntax above
 
 ## Step 6: Configure Environment Variables
 
@@ -264,6 +310,38 @@ CREATE TRIGGER on_auth_user_created
 - Check that the bucket is public or policies allow uploads
 - Verify your `NEXT_PUBLIC_SUPABASE_ANON_KEY` is correct in `.env.local`
 - Make sure you're logged in as an admin user
+
+### Issue: Error creating storage bucket policies
+**Common errors and solutions:**
+
+1. **"relation does not exist" or "table user_profiles does not exist"**
+   - Solution: Run the database migration first (`supabase/migrations/001_initial_schema.sql`)
+   - The `user_profiles` table must exist before creating policies that reference it
+
+2. **"syntax error" when creating policy in UI**
+   - Solution: Use the SQL Editor method instead (see Method 1 above)
+   - The SQL method is more reliable and shows clearer error messages
+
+3. **"policy already exists"**
+   - Solution: Delete the existing policy first, then create a new one
+   - Or use `CREATE POLICY IF NOT EXISTS` in SQL (though this may not work in all Supabase versions)
+
+4. **"bucket does not exist"**
+   - Solution: Create the `materials` bucket first (Step 5 above)
+   - Make sure the bucket name is exactly `materials` (case-sensitive)
+
+5. **"permission denied" even after creating policies**
+   - Solution: Make sure you've enabled RLS on storage.objects:
+     ```sql
+     ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+     ```
+   - Or make the bucket public (toggle "Public bucket" ON in bucket settings)
+
+**Quick Fix**: If policies are causing issues, you can temporarily make the bucket public:
+1. Go to **Storage** → **Buckets**
+2. Click on `materials` bucket
+3. Toggle "Public bucket" to ON
+4. This allows anyone with the URL to access files (less secure, but works for development)
 
 ## Security Best Practices
 

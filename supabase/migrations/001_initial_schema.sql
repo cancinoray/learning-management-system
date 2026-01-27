@@ -56,6 +56,20 @@ ALTER TABLE exercises ENABLE ROW LEVEL SECURITY;
 ALTER TABLE exercise_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE student_submissions ENABLE ROW LEVEL SECURITY;
 
+-- Create a function to check if user is admin (bypasses RLS to prevent recursion)
+CREATE OR REPLACE FUNCTION public.is_admin(user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+STABLE
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM user_profiles
+    WHERE id = user_id AND role = 'admin'
+  );
+$$;
+
 -- RLS Policies for user_profiles
 CREATE POLICY "Users can view their own profile"
   ON user_profiles FOR SELECT
@@ -63,12 +77,12 @@ CREATE POLICY "Users can view their own profile"
 
 CREATE POLICY "Admins can view all profiles"
   ON user_profiles FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM user_profiles
-      WHERE id = auth.uid() AND role = 'admin'
-    )
-  );
+  USING (public.is_admin(auth.uid()));
+
+-- Allow users to insert their own profile (for signup)
+CREATE POLICY "Users can insert their own profile"
+  ON user_profiles FOR INSERT
+  WITH CHECK (auth.uid() = id);
 
 CREATE POLICY "Users can update their own profile"
   ON user_profiles FOR UPDATE
